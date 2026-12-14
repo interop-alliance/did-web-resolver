@@ -1,6 +1,6 @@
 # did-web-driver ChangeLog
 
-## 6.5.1 - TBD
+## 6.5.1 - 2026-12-14
 
 ### Changed
 
