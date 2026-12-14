@@ -1,5 +1,18 @@
 # did-web-driver ChangeLog
 
+## 6.5.1 - TBD
+
+### Changed
+
+- Dev dependency `@digitalcredentials/x25519-key-agreement-key-2020` replaced
+  with `@interop/x25519-key-agreement-key` (tests only).
+
+### Fixed
+
+- `generate()` puts a generated X25519 key (for example via `keyType`) under
+  `keyAgreement` only, instead of the signing purposes. An explicit
+  `keyAgreementKeyPair` takes precedence.
+
 ## 6.5.0 - 2026-10-12
 
 ### Added

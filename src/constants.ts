@@ -43,6 +43,15 @@ export const contextsBySuite = new Map<string, string>([
 ])
 
 /**
+ * Key types of X25519 key agreement suites. A generated key of one of these
+ * types cannot sign, so it is wired into `keyAgreement` only.
+ */
+export const X25519_TYPES = new Set([
+  'X25519KeyAgreementKey2019',
+  'X25519KeyAgreementKey2020'
+])
+
+/**
  * The verification relationships a generated verification key is wired into by
  * default (when no explicit `purposes` are given for it).
  */

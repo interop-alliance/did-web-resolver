@@ -11,6 +11,7 @@ import { decodeSecretKeySeed } from '@interop/bnid'
 import {
   DID_CONTEXT_URL,
   DEFAULT_PURPOSES,
+  X25519_TYPES,
   contextsBySuite,
   defaultFetchOptions
 } from './constants.js'
@@ -471,8 +472,16 @@ export class DidWebResolver implements DidMethodDriver {
       }
     } else {
       let keyPair = verificationKeyPair
+      let generatedAgreementPair: AbstractKeyPair | undefined
       if (!keyPair && !keyAgreementKeyPair) {
-        keyPair = await this._generateKeyPair({ seed, keyType })
+        const generated = await this._generateKeyPair({ seed, keyType })
+        // A generated X25519 key cannot sign, so it is routed to keyAgreement
+        // only (same type check as did:key).
+        if (X25519_TYPES.has(generated.type ?? '')) {
+          generatedAgreementPair = generated
+        } else {
+          keyPair = generated
+        }
       }
       if (keyPair) {
         await this.addVerificationMethod({
@@ -483,11 +492,13 @@ export class DidWebResolver implements DidMethodDriver {
           embed: false
         })
       }
-      if (keyAgreementKeyPair) {
+      // An explicit keyAgreementKeyPair wins over a generated X25519 key.
+      const agreementPair = keyAgreementKeyPair ?? generatedAgreementPair
+      if (agreementPair) {
         await this.addVerificationMethod({
           didDocument,
           keyPairs,
-          keyPair: keyAgreementKeyPair,
+          keyPair: agreementPair,
           purposes: ['keyAgreement'],
           embed: false
         })

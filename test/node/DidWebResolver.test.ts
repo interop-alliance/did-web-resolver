@@ -16,7 +16,7 @@ import {
 } from '@interop/data-integrity-core'
 
 import { Ed25519VerificationKey } from '@interop/ed25519-verification-key'
-import { X25519KeyAgreementKey2020 } from '@digitalcredentials/x25519-key-agreement-key-2020'
+import { X25519KeyAgreementKey2020 } from '@interop/x25519-key-agreement-key'
 
 function makeResolver(options: DidWebResolverOptions = {}): DidWebResolver {
   const didWeb = new DidWebResolver(options)
@@ -167,6 +167,74 @@ describe('DidWebResolver', () => {
       )
       assert.equal(kaNode.type, 'X25519KeyAgreementKey2020')
       assert.equal(keyPairs.size, 2)
+    })
+
+    describe('with an X25519 key agreement suite', () => {
+      // Stand-in for the next X25519KeyAgreementKey2020 release (static
+      // multibaseHeader and generate({seed}); the seed is ignored here).
+      class X25519Suite extends X25519KeyAgreementKey2020 {
+        static multibaseHeader = 'z6LS'
+        static async generate(_options: { seed?: Uint8Array } = {}) {
+          return super.generate()
+        }
+      }
+      const SIGNING = [
+        'authentication',
+        'assertionMethod',
+        'capabilityDelegation',
+        'capabilityInvocation'
+      ]
+      const url = 'https://example.com'
+
+      function makeX25519Resolver(): DidWebResolver {
+        const resolver = new DidWebResolver()
+        resolver.use({ keyPairClass: X25519Suite as any })
+        return resolver
+      }
+
+      it('should route a generated key only to keyAgreement', async () => {
+        const { didDocument, keyPairs, methodFor } =
+          (await makeX25519Resolver().generate({
+            url,
+            seed: new Uint8Array(32).fill(7)
+          })) as any
+        assert.equal(didDocument.verificationMethod.length, 1)
+        const method = didDocument.verificationMethod[0]
+        assert.equal(method.type, 'X25519KeyAgreementKey2020')
+        assert.deepEqual(didDocument.keyAgreement, [method.id])
+        for (const purpose of SIGNING) {
+          assert.isUndefined(didDocument[purpose])
+        }
+        assert.equal(keyPairs.size, 1)
+        assert.equal(methodFor({ purpose: 'keyAgreement' }).id, method.id)
+      })
+
+      it('should let an explicit keyAgreementKeyPair win', async () => {
+        const explicit = await X25519Suite.generate()
+        const { didDocument, keyPairs } = (await makeX25519Resolver().generate({
+          url,
+          seed: new Uint8Array(32).fill(9),
+          keyType: X25519Suite as any,
+          keyAgreementKeyPair: explicit
+        })) as any
+        assert.equal(didDocument.verificationMethod.length, 1)
+        assert.deepEqual(didDocument.keyAgreement, [
+          didDocument.verificationMethod[0].id
+        ])
+        for (const purpose of SIGNING) {
+          assert.isUndefined(didDocument[purpose])
+        }
+        const [pair] = [...keyPairs.values()] as any[]
+        assert.equal(pair.publicKeyMultibase, explicit.publicKeyMultibase)
+      })
+
+      it('should keep signing suites on the default purposes', async () => {
+        const { didDocument } = (await makeResolver().generate({ url })) as any
+        for (const purpose of SIGNING) {
+          assert.equal(didDocument[purpose].length, 1)
+        }
+        assert.isUndefined(didDocument.keyAgreement)
+      })
     })
 
     it('should build a multi-key document from verificationMethods', async () => {
@@ -360,7 +428,7 @@ describe('DidWebResolver', () => {
       const calls: unknown[] = []
       const resolver = makeResolver({
         fetchOptions: { size: 1 },
-        fetchDocument: async (options) => {
+        fetchDocument: async options => {
           calls.push(options)
           return didDocument
         }
